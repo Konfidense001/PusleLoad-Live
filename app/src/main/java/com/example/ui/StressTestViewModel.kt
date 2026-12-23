@@ -2,6 +2,7 @@ package com.example.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.model.RunHistoryItem
 import com.example.model.StressTestPhase
 import com.example.model.StressTestUiState
 import com.example.model.UrlValidationError
@@ -60,6 +61,14 @@ class StressTestViewModel : ViewModel() {
 
     fun onHttpMethodChange(method: String) {
         _uiState.update { it.copy(httpMethod = method) }
+    }
+
+    fun onCustomHeadersChange(headers: String) {
+        _uiState.update { it.copy(customHeaders = headers) }
+    }
+
+    fun onJsonBodyChange(body: String) {
+        _uiState.update { it.copy(jsonBody = body) }
     }
 
     fun startStressTest() {
@@ -147,14 +156,34 @@ class StressTestViewModel : ViewModel() {
                     concurrency = currentConfig.concurrency,
                     totalRequests = currentConfig.totalRequests,
                     method = currentConfig.httpMethod,
+                    customHeaders = currentConfig.customHeaders,
+                    jsonBody = currentConfig.jsonBody,
                 ),
                 onUpdate = { stats ->
                     pulseCycles += 1
                     _uiState.update { state ->
+                        val updatedHistory = if (stats.isComplete) {
+                            (listOf(
+                                RunHistoryItem(
+                                    host = parsed.host,
+                                    method = currentConfig.httpMethod,
+                                    sent = stats.sentCount,
+                                    success = stats.successCount,
+                                    failed = stats.failedCount,
+                                    rps = stats.rps,
+                                    p95Ms = stats.p95LatencyMs,
+                                    elapsedSeconds = stats.elapsedSeconds,
+                                ),
+                            ) + state.recentRuns).take(5)
+                        } else {
+                            state.recentRuns
+                        }
                         state.copy(
+                            recentRuns = updatedHistory,
                             phase = StressTestPhase.Activated(
                                 elapsedSeconds = stats.elapsedSeconds,
                                 pulseCycles = pulseCycles,
+                                totalRequests = currentConfig.totalRequests,
                                 sentCount = stats.sentCount,
                                 successCount = stats.successCount,
                                 failedCount = stats.failedCount,

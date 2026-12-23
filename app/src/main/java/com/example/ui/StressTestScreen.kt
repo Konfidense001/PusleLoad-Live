@@ -207,6 +207,8 @@ fun StressTestScreen(
                             onConcurrencyChange = viewModel::onConcurrencyChange,
                             onTotalRequestsChange = viewModel::onTotalRequestsChange,
                             onHttpMethodChange = viewModel::onHttpMethodChange,
+                            onCustomHeadersChange = viewModel::onCustomHeadersChange,
+                            onJsonBodyChange = viewModel::onJsonBodyChange,
                             onStartClick = onStartClicked,
                         )
                         StressTestPhase.Activating::class -> ActivatingView(
@@ -221,6 +223,13 @@ fun StressTestScreen(
                             onStopClick = {
                                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 viewModel.stopAndReset()
+                            },
+                            onExportJson = { json ->
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("PusleLoad Report", json))
+                                coroutineScope.launch {
+                                    snackbarHostState.showSnackbar("Report JSON copied to clipboard")
+                                }
                             },
                         )
                     }
@@ -290,6 +299,8 @@ private fun IdleView(
     onConcurrencyChange: (Int) -> Unit,
     onTotalRequestsChange: (Int) -> Unit,
     onHttpMethodChange: (String) -> Unit,
+    onCustomHeadersChange: (String) -> Unit,
+    onJsonBodyChange: (String) -> Unit,
     onStartClick: () -> Unit,
 ) {
     Column(
@@ -670,6 +681,7 @@ private fun ActivatingView(
 private fun ActivatedView(
     uiState: StressTestUiState,
     onStopClick: () -> Unit,
+    onExportJson: (String) -> Unit,
 ) {
     val activated = uiState.phase as? StressTestPhase.Activated
         ?: StressTestPhase.Activated(elapsedSeconds = 0L, pulseCycles = 1)
@@ -678,6 +690,11 @@ private fun ActivatedView(
         val mins = activated.elapsedSeconds / 60
         val secs = activated.elapsedSeconds % 60
         "%02d:%02d".format(mins, secs)
+    }
+    val progress = if (activated.totalRequests > 0) {
+        (activated.sentCount.toFloat() / activated.totalRequests.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
     }
 
     Column(
@@ -717,7 +734,30 @@ private fun ActivatedView(
             modifier = Modifier.testTag("target_url_pill"),
         )
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(14.dp))
+
+        LinearProgressIndicator(
+            progress = { progress },
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(8.dp)
+                .clip(CircleShape),
+            color = if (activated.isComplete) BioMint else ElectricCyan,
+            trackColor = Color.White.copy(alpha = 0.10f),
+            strokeCap = StrokeCap.Round,
+        )
+        Spacer(modifier = Modifier.height(6.dp))
+        Text(
+            text = if (activated.isComplete) {
+                "Completed • ${activated.sentCount} / ${activated.totalRequests} requests"
+            } else {
+                "Progress • ${activated.sentCount} / ${activated.totalRequests} (${(progress * 100).toInt()}%)"
+            },
+            style = MaterialTheme.typography.labelMedium,
+            color = if (activated.isComplete) BioMint else MistText,
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
 
         // Live real load-test telemetry cards
         Row(
@@ -788,13 +828,47 @@ private fun ActivatedView(
 
         PulseWaveformCard()
 
-        Spacer(modifier = Modifier.height(20.dp))
+        Spacer(modifier = Modifier.height(16.dp))
+
+        TextButton(
+            onClick = {
+                val json = """
+                    {
+                      "target": "${uiState.activeTargetUrl}",
+                      "method": "${uiState.httpMethod}",
+                      "concurrency": ${uiState.concurrency},
+                      "totalRequests": ${activated.totalRequests},
+                      "sent": ${activated.sentCount},
+                      "ok": ${activated.successCount},
+                      "failed": ${activated.failedCount},
+                      "rps": ${"%.2f".format(activated.rps)},
+                      "avgLatencyMs": ${"%.1f".format(activated.avgLatencyMs)},
+                      "p95LatencyMs": ${"%.1f".format(activated.p95LatencyMs)},
+                      "p99LatencyMs": ${"%.1f".format(activated.p99LatencyMs)},
+                      "status2xx": ${activated.status2xx},
+                      "status4xx": ${activated.status4xx},
+                      "status5xx": ${activated.status5xx},
+                      "networkErrors": ${activated.networkErrors},
+                      "elapsedSeconds": ${activated.elapsedSeconds}
+                    }
+                """.trimIndent()
+                onExportJson(json)
+            },
+        ) {
+            Text(
+                text = "Copy JSON Report",
+                style = MaterialTheme.typography.labelLarge,
+                color = ElectricCyan,
+            )
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
 
         LiquidGlassButton(
-            text = stringResource(id = R.string.action_stop),
+            text = if (activated.isComplete) "Done / New Test" else stringResource(id = R.string.action_stop),
             icon = Icons.Rounded.StopCircle,
             onClick = onStopClick,
-            isDestructive = true,
+            isDestructive = !activated.isComplete,
             modifier = Modifier.testTag("stop_button"),
         )
 

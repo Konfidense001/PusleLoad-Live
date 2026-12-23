@@ -8,9 +8,14 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import java.net.HttpURLConnection
-import java.net.URL
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
 import java.util.Collections
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
@@ -20,6 +25,8 @@ data class LoadTestConfig(
     val totalRequests: Int = 10000,
     val timeoutMs: Int = 5000,
     val method: String = "GET",
+    val customHeaders: String = "",
+    val jsonBody: String = "",
 )
 
 data class LoadTestStats(
@@ -40,6 +47,20 @@ data class LoadTestStats(
 
 object LoadTestEngine {
 
+    private fun parseHeaders(raw: String): List<Pair<String, String>> {
+        if (raw.isBlank()) return emptyList()
+        return raw.lineSequence()
+            .map { it.trim() }
+            .filter { it.contains(":") }
+            .mapNotNull { line ->
+                val idx = line.indexOf(':')
+                val k = line.substring(0, idx).trim()
+                val v = line.substring(idx + 1).trim()
+                if (k.isNotEmpty()) k to v else null
+            }
+            .toList()
+    }
+
     suspend fun run(
         config: LoadTestConfig,
         onUpdate: (LoadTestStats) -> Unit,
@@ -53,6 +74,36 @@ object LoadTestEngine {
         val latencies = Collections.synchronizedList(ArrayList<Long>(config.totalRequests.coerceAtMost(25000)))
         val startTimeMs = System.currentTimeMillis()
         val semaphore = Semaphore(config.concurrency.coerceAtLeast(1))
+
+        val dispatcher = Dispatcher().apply {
+            maxRequests = config.concurrency.coerceAtLeast(64)
+            maxRequestsPerHost = config.concurrency.coerceAtLeast(64)
+        }
+        val client = OkHttpClient.Builder()
+            .dispatcher(dispatcher)
+            .connectionPool(ConnectionPool(config.concurrency.coerceAtLeast(10), 5, TimeUnit.MINUTES))
+            .connectTimeout(config.timeoutMs.toLong(), TimeUnit.MILLISECONDS)
+            .readTimeout(config.timeoutMs.toLong(), TimeUnit.MILLISECONDS)
+            .writeTimeout(config.timeoutMs.toLong(), TimeUnit.MILLISECONDS)
+            .followRedirects(true)
+            .build()
+
+        val parsedHeaders = parseHeaders(config.customHeaders)
+        val jsonMediaType = "application/json; charset=utf-8".toMediaType()
+
+        fun buildRequest(): Request {
+            val builder = Request.Builder().url(config.targetUrl)
+            parsedHeaders.forEach { (k, v) -> builder.addHeader(k, v) }
+            when (config.method) {
+                "POST" -> {
+                    val body = config.jsonBody.ifBlank { "{}" }.toRequestBody(jsonMediaType)
+                    builder.post(body)
+                }
+                "HEAD" -> builder.head()
+                else -> builder.get()
+            }
+            return builder.build()
+        }
 
         fun percentile(sorted: List<Long>, p: Double): Double {
             if (sorted.isEmpty()) return 0.0
@@ -101,56 +152,46 @@ object LoadTestEngine {
 
         onUpdate(snapshot(isComplete = false))
 
-        coroutineScope {
-            val monitorJob = launch {
-                while (isActive) {
-                    delay(250L)
-                    onUpdate(snapshot(isComplete = false))
+        try {
+            coroutineScope {
+                val monitorJob = launch {
+                    while (isActive) {
+                        delay(250L)
+                        onUpdate(snapshot(isComplete = false))
+                    }
                 }
-            }
 
-            val workerJobs = List(config.totalRequests.coerceAtLeast(1)) {
-                launch {
-                    semaphore.withPermit {
-                        if (!isActive) return@withPermit
-                        val reqStart = System.currentTimeMillis()
-                        var conn: HttpURLConnection? = null
-                        try {
-                            val url = URL(config.targetUrl)
-                            conn = (url.openConnection() as HttpURLConnection).apply {
-                                requestMethod = config.method
-                                connectTimeout = config.timeoutMs
-                                readTimeout = config.timeoutMs
-                                instanceFollowRedirects = true
-                                if (config.method == "POST") {
-                                    doOutput = true
-                                    outputStream.use { it.write(ByteArray(0)) }
+                val workerJobs = List(config.totalRequests.coerceAtLeast(1)) {
+                    launch {
+                        semaphore.withPermit {
+                            if (!isActive) return@withPermit
+                            val reqStart = System.currentTimeMillis()
+                            try {
+                                client.newCall(buildRequest()).execute().use { response ->
+                                    response.body?.bytes()
+                                    when (response.code) {
+                                        in 200..299 -> status2xx.incrementAndGet()
+                                        in 400..499 -> status4xx.incrementAndGet()
+                                        in 500..599 -> status5xx.incrementAndGet()
+                                        else -> otherStatus.incrementAndGet()
+                                    }
+                                    val lat = System.currentTimeMillis() - reqStart
+                                    totalLatencyMs.addAndGet(lat)
+                                    latencies.add(lat)
                                 }
+                            } catch (_: Exception) {
+                                networkErrors.incrementAndGet()
                             }
-                            val code = conn.responseCode
-                            val stream = if (code in 200..399) conn.inputStream else conn.errorStream
-                            stream?.use { it.readBytes() }
-
-                            when (code) {
-                                in 200..299 -> status2xx.incrementAndGet()
-                                in 400..499 -> status4xx.incrementAndGet()
-                                in 500..599 -> status5xx.incrementAndGet()
-                                else -> otherStatus.incrementAndGet()
-                            }
-                            val lat = System.currentTimeMillis() - reqStart
-                            totalLatencyMs.addAndGet(lat)
-                            latencies.add(lat)
-                        } catch (_: Exception) {
-                            networkErrors.incrementAndGet()
-                        } finally {
-                            conn?.disconnect()
                         }
                     }
                 }
-            }
 
-            workerJobs.forEach { it.join() }
-            monitorJob.cancel()
+                workerJobs.forEach { it.join() }
+                monitorJob.cancel()
+            }
+        } finally {
+            client.dispatcher.executorService.shutdown()
+            client.connectionPool.evictAll()
         }
 
         onUpdate(snapshot(isComplete = true))

@@ -12,6 +12,7 @@ sealed interface StressTestPhase {
     data class Activated(
         val elapsedSeconds: Long,
         val pulseCycles: Int,
+        val totalRequests: Int = 10000,
         val sentCount: Int = 0,
         val successCount: Int = 0,
         val failedCount: Int = 0,
@@ -27,6 +28,17 @@ sealed interface StressTestPhase {
     ) : StressTestPhase
 }
 
+data class RunHistoryItem(
+    val host: String,
+    val method: String,
+    val sent: Int,
+    val success: Int,
+    val failed: Int,
+    val rps: Double,
+    val p95Ms: Double,
+    val elapsedSeconds: Long,
+)
+
 enum class UrlValidationError(@param:StringRes val messageRes: Int) {
     EMPTY(R.string.url_error_empty),
     INVALID(R.string.url_error_invalid),
@@ -39,9 +51,12 @@ data class StressTestUiState(
     val validationError: UrlValidationError? = null,
     val phase: StressTestPhase = StressTestPhase.Idle,
     val recentLinks: List<String> = emptyList(),
+    val recentRuns: List<RunHistoryItem> = emptyList(),
     val concurrency: Int = 50,
     val totalRequests: Int = 10000,
     val httpMethod: String = "GET",
+    val customHeaders: String = "",
+    val jsonBody: String = "",
 )
 
 object ActivationStages {
