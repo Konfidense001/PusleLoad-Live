@@ -204,6 +204,9 @@ fun StressTestScreen(
                             onSelectRecent = viewModel::onSelectRecentLink,
                             onPasteClick = onPasteClicked,
                             onClearClick = viewModel::clearUrlInput,
+                            onConcurrencyChange = viewModel::onConcurrencyChange,
+                            onTotalRequestsChange = viewModel::onTotalRequestsChange,
+                            onHttpMethodChange = viewModel::onHttpMethodChange,
                             onStartClick = onStartClicked,
                         )
                         StressTestPhase.Activating::class -> ActivatingView(
@@ -284,6 +287,9 @@ private fun IdleView(
     onSelectRecent: (String) -> Unit,
     onPasteClick: () -> Unit,
     onClearClick: () -> Unit,
+    onConcurrencyChange: (Int) -> Unit,
+    onTotalRequestsChange: (Int) -> Unit,
+    onHttpMethodChange: (String) -> Unit,
     onStartClick: () -> Unit,
 ) {
     Column(
@@ -451,6 +457,29 @@ private fun IdleView(
                         )
                     }
                 }
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                LoadConfigRow(
+                    label = "Concurrency",
+                    options = listOf("10" to 10, "50" to 50, "100" to 100, "200" to 200),
+                    selected = uiState.concurrency,
+                    onSelect = onConcurrencyChange,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                LoadConfigRow(
+                    label = "Requests",
+                    options = listOf("500" to 500, "2.5k" to 2500, "10k" to 10000, "25k" to 25000),
+                    selected = uiState.totalRequests,
+                    onSelect = onTotalRequestsChange,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                LoadConfigRow(
+                    label = "Method",
+                    options = listOf("GET" to "GET", "POST" to "POST", "HEAD" to "HEAD"),
+                    selected = uiState.httpMethod,
+                    onSelect = onHttpMethodChange,
+                )
 
                 Spacer(modifier = Modifier.height(18.dp))
 
@@ -726,9 +755,31 @@ private fun ActivatedView(
             )
             MetricGlassTile(
                 icon = Icons.Rounded.Info,
-                label = "Fail / Latency",
+                label = "Fail / Avg",
                 value = "${activated.failedCount} / ${activated.avgLatencyMs.toInt()}ms",
                 accentColor = if (activated.failedCount > 0) CoralRose else BioMint,
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            MetricGlassTile(
+                icon = Icons.Rounded.Timer,
+                label = "p95 / p99",
+                value = "${activated.p95LatencyMs.toInt()} / ${activated.p99LatencyMs.toInt()}ms",
+                accentColor = SkyGlow,
+                modifier = Modifier.weight(1f),
+            )
+            MetricGlassTile(
+                icon = Icons.Rounded.Info,
+                label = "2xx / 4xx / 5xx / Err",
+                value = "${activated.status2xx}/${activated.status4xx}/${activated.status5xx}/${activated.networkErrors}",
+                accentColor = PrismAqua,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -857,5 +908,52 @@ private fun SimulationFootnote() {
             style = MaterialTheme.typography.bodyMedium,
             color = SubtleSlateText,
         )
+    }
+}
+
+@Composable
+private fun <T> LoadConfigRow(
+    label: String,
+    options: List<Pair<String, T>>,
+    selected: T,
+    onSelect: (T) -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            color = MistText,
+        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.horizontalScroll(rememberScrollState()),
+        ) {
+            options.forEach { (text, value) ->
+                val isSelected = value == selected
+                Surface(
+                    shape = CircleShape,
+                    color = if (isSelected) ElectricCyan.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.06f),
+                    border = BorderStroke(
+                        1.dp,
+                        if (isSelected) ElectricCyan.copy(alpha = 0.7f) else GlassBorderMid,
+                    ),
+                    modifier = Modifier.clickable { onSelect(value) },
+                ) {
+                    Text(
+                        text = text,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                        ),
+                        color = if (isSelected) IceWhite else MistText,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    )
+                }
+            }
+        }
     }
 }

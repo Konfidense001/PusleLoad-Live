@@ -15,8 +15,14 @@ sealed interface StressTestPhase {
         val sentCount: Int = 0,
         val successCount: Int = 0,
         val failedCount: Int = 0,
+        val status2xx: Int = 0,
+        val status4xx: Int = 0,
+        val status5xx: Int = 0,
+        val networkErrors: Int = 0,
         val rps: Double = 0.0,
         val avgLatencyMs: Double = 0.0,
+        val p95LatencyMs: Double = 0.0,
+        val p99LatencyMs: Double = 0.0,
         val isComplete: Boolean = false,
     ) : StressTestPhase
 }
@@ -33,6 +39,9 @@ data class StressTestUiState(
     val validationError: UrlValidationError? = null,
     val phase: StressTestPhase = StressTestPhase.Idle,
     val recentLinks: List<String> = emptyList(),
+    val concurrency: Int = 50,
+    val totalRequests: Int = 10000,
+    val httpMethod: String = "GET",
 )
 
 object ActivationStages {

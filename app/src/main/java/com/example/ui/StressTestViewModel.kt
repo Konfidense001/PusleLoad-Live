@@ -50,6 +50,18 @@ class StressTestViewModel : ViewModel() {
         }
     }
 
+    fun onConcurrencyChange(concurrency: Int) {
+        _uiState.update { it.copy(concurrency = concurrency) }
+    }
+
+    fun onTotalRequestsChange(totalRequests: Int) {
+        _uiState.update { it.copy(totalRequests = totalRequests) }
+    }
+
+    fun onHttpMethodChange(method: String) {
+        _uiState.update { it.copy(httpMethod = method) }
+    }
+
     fun startStressTest() {
         val raw = _uiState.value.urlInput
         if (raw.isBlank()) {
@@ -128,8 +140,14 @@ class StressTestViewModel : ViewModel() {
                 )
             }
 
+            val currentConfig = _uiState.value
             LoadTestEngine.run(
-                config = LoadTestConfig(targetUrl = parsed.normalizedUrl),
+                config = LoadTestConfig(
+                    targetUrl = parsed.normalizedUrl,
+                    concurrency = currentConfig.concurrency,
+                    totalRequests = currentConfig.totalRequests,
+                    method = currentConfig.httpMethod,
+                ),
                 onUpdate = { stats ->
                     pulseCycles += 1
                     _uiState.update { state ->
@@ -140,8 +158,14 @@ class StressTestViewModel : ViewModel() {
                                 sentCount = stats.sentCount,
                                 successCount = stats.successCount,
                                 failedCount = stats.failedCount,
+                                status2xx = stats.status2xx,
+                                status4xx = stats.status4xx,
+                                status5xx = stats.status5xx,
+                                networkErrors = stats.networkErrors,
                                 rps = stats.rps,
                                 avgLatencyMs = stats.avgLatencyMs,
+                                p95LatencyMs = stats.p95LatencyMs,
+                                p99LatencyMs = stats.p99LatencyMs,
                                 isComplete = stats.isComplete,
                             ),
                         )
