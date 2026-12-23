@@ -799,6 +799,16 @@ private fun ActivatedView(
             color = if (activated.isComplete) BioMint else MistText,
         )
 
+        uiState.dispatchStatus?.let { status ->
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = status,
+                style = MaterialTheme.typography.bodyMedium,
+                color = if (status.startsWith("Dispatched")) BioMint else CoralRose,
+                textAlign = TextAlign.Center,
+            )
+        }
+
         Spacer(modifier = Modifier.height(16.dp))
 
         // Live real load-test telemetry cards
