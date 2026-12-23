@@ -6,6 +6,8 @@ import com.example.model.StressTestPhase
 import com.example.model.StressTestUiState
 import com.example.model.UrlValidationError
 import com.example.model.UrlValidator
+import com.example.network.LoadTestConfig
+import com.example.network.LoadTestEngine
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -115,31 +117,37 @@ class StressTestViewModel : ViewModel() {
             }
             delay(260L)
 
-            // Transition to activated live visual simulation timer
-            var elapsed = 0L
+            // Transition to real HTTP load test execution
             var pulseCycles = 1
             _uiState.update { state ->
                 state.copy(
                     phase = StressTestPhase.Activated(
-                        elapsedSeconds = elapsed,
+                        elapsedSeconds = 0L,
                         pulseCycles = pulseCycles,
                     ),
                 )
             }
 
-            while (true) {
-                delay(1000L)
-                elapsed += 1L
-                pulseCycles += 1
-                _uiState.update { state ->
-                    state.copy(
-                        phase = StressTestPhase.Activated(
-                            elapsedSeconds = elapsed,
-                            pulseCycles = pulseCycles,
-                        ),
-                    )
-                }
-            }
+            LoadTestEngine.run(
+                config = LoadTestConfig(targetUrl = parsed.normalizedUrl),
+                onUpdate = { stats ->
+                    pulseCycles += 1
+                    _uiState.update { state ->
+                        state.copy(
+                            phase = StressTestPhase.Activated(
+                                elapsedSeconds = stats.elapsedSeconds,
+                                pulseCycles = pulseCycles,
+                                sentCount = stats.sentCount,
+                                successCount = stats.successCount,
+                                failedCount = stats.failedCount,
+                                rps = stats.rps,
+                                avgLatencyMs = stats.avgLatencyMs,
+                                isComplete = stats.isComplete,
+                            ),
+                        )
+                    }
+                },
+            )
         }
     }
 

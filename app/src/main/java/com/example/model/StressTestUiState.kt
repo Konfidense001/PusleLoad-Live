@@ -12,6 +12,12 @@ sealed interface StressTestPhase {
     data class Activated(
         val elapsedSeconds: Long,
         val pulseCycles: Int,
+        val sentCount: Int = 0,
+        val successCount: Int = 0,
+        val failedCount: Int = 0,
+        val rps: Double = 0.0,
+        val avgLatencyMs: Double = 0.0,
+        val isComplete: Boolean = false,
     ) : StressTestPhase
 }
 

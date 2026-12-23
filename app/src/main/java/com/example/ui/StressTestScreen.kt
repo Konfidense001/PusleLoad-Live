@@ -690,7 +690,7 @@ private fun ActivatedView(
 
         Spacer(modifier = Modifier.height(20.dp))
 
-        // Live simulated telemetry cards
+        // Live real load-test telemetry cards
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -704,9 +704,31 @@ private fun ActivatedView(
             )
             MetricGlassTile(
                 icon = Icons.Rounded.CheckCircle,
-                label = stringResource(id = R.string.metric_state_label),
-                value = stringResource(id = R.string.metric_state_value),
+                label = "Sent / OK",
+                value = "${activated.sentCount} / ${activated.successCount}",
                 accentColor = BioMint,
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            MetricGlassTile(
+                icon = Icons.Rounded.Bolt,
+                label = "RPS",
+                value = "%.1f".format(activated.rps),
+                accentColor = ElectricCyan,
+                modifier = Modifier.weight(1f),
+            )
+            MetricGlassTile(
+                icon = Icons.Rounded.Info,
+                label = "Fail / Latency",
+                value = "${activated.failedCount} / ${activated.avgLatencyMs.toInt()}ms",
+                accentColor = if (activated.failedCount > 0) CoralRose else BioMint,
                 modifier = Modifier.weight(1f),
             )
         }
