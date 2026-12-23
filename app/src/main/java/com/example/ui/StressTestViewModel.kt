@@ -71,6 +71,22 @@ class StressTestViewModel : ViewModel() {
         _uiState.update { it.copy(jsonBody = body) }
     }
 
+    fun onRunModeChange(mode: String) {
+        _uiState.update { it.copy(runMode = mode, dispatchStatus = null) }
+    }
+
+    fun onGithubRepoChange(repo: String) {
+        _uiState.update { it.copy(githubRepo = repo) }
+    }
+
+    fun onGithubWorkflowChange(workflow: String) {
+        _uiState.update { it.copy(githubWorkflow = workflow) }
+    }
+
+    fun onGithubTokenChange(token: String) {
+        _uiState.update { it.copy(githubToken = token) }
+    }
+
     fun startStressTest() {
         val raw = _uiState.value.urlInput
         if (raw.isBlank()) {
@@ -150,6 +166,47 @@ class StressTestViewModel : ViewModel() {
             }
 
             val currentConfig = _uiState.value
+            if (currentConfig.runMode == "GITHUB_ACTIONS") {
+                val dispatchResult = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    try {
+                        val client = okhttp3.OkHttpClient()
+                        val mediaType = okhttp3.MediaType.Companion.run { "application/json; charset=utf-8".toMediaType() }
+                        val body = okhttp3.RequestBody.Companion.run { """{"ref":"main"}""".toRequestBody(mediaType) }
+                        val req = okhttp3.Request.Builder()
+                            .url("https://api.github.com/repos/${currentConfig.githubRepo.trim()}/actions/workflows/${currentConfig.githubWorkflow.trim()}/dispatches")
+                            .addHeader("Accept", "application/vnd.github+json")
+                            .addHeader("Authorization", "Bearer ${currentConfig.githubToken.trim()}")
+                            .addHeader("X-GitHub-Api-Version", "2022-11-28")
+                            .post(body)
+                            .build()
+                        client.newCall(req).execute().use { resp ->
+                            if (resp.isSuccessful) {
+                                "Dispatched to GitHub Actions (HTTP ${resp.code})"
+                            } else {
+                                "Dispatch failed: HTTP ${resp.code} ${resp.message}"
+                            }
+                        }
+                    } catch (e: Exception) {
+                        "Dispatch error: ${e.message ?: "Unknown error"}"
+                    }
+                }
+                _uiState.update { state ->
+                    state.copy(
+                        dispatchStatus = dispatchResult,
+                        phase = StressTestPhase.Activated(
+                            elapsedSeconds = 0L,
+                            pulseCycles = 1,
+                            totalRequests = 1,
+                            sentCount = 1,
+                            successCount = if (dispatchResult.startsWith("Dispatched")) 1 else 0,
+                            failedCount = if (dispatchResult.startsWith("Dispatched")) 0 else 1,
+                            isComplete = true,
+                        ),
+                    )
+                }
+                return@launch
+            }
+
             LoadTestEngine.run(
                 config = LoadTestConfig(
                     targetUrl = parsed.normalizedUrl,

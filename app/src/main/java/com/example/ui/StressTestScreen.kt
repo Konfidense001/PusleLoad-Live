@@ -209,6 +209,10 @@ fun StressTestScreen(
                             onHttpMethodChange = viewModel::onHttpMethodChange,
                             onCustomHeadersChange = viewModel::onCustomHeadersChange,
                             onJsonBodyChange = viewModel::onJsonBodyChange,
+                            onRunModeChange = viewModel::onRunModeChange,
+                            onGithubRepoChange = viewModel::onGithubRepoChange,
+                            onGithubWorkflowChange = viewModel::onGithubWorkflowChange,
+                            onGithubTokenChange = viewModel::onGithubTokenChange,
                             onStartClick = onStartClicked,
                         )
                         StressTestPhase.Activating::class -> ActivatingView(
@@ -301,6 +305,10 @@ private fun IdleView(
     onHttpMethodChange: (String) -> Unit,
     onCustomHeadersChange: (String) -> Unit,
     onJsonBodyChange: (String) -> Unit,
+    onRunModeChange: (String) -> Unit,
+    onGithubRepoChange: (String) -> Unit,
+    onGithubWorkflowChange: (String) -> Unit,
+    onGithubTokenChange: (String) -> Unit,
     onStartClick: () -> Unit,
 ) {
     Column(
@@ -472,25 +480,59 @@ private fun IdleView(
                 Spacer(modifier = Modifier.height(14.dp))
 
                 LoadConfigRow(
-                    label = "Concurrency",
-                    options = listOf("10" to 10, "50" to 50, "100" to 100, "200" to 200),
-                    selected = uiState.concurrency,
-                    onSelect = onConcurrencyChange,
+                    label = "Mode",
+                    options = listOf("On-Device" to "ON_DEVICE", "GitHub Actions" to "GITHUB_ACTIONS"),
+                    selected = uiState.runMode,
+                    onSelect = onRunModeChange,
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                LoadConfigRow(
-                    label = "Requests",
-                    options = listOf("500" to 500, "2.5k" to 2500, "10k" to 10000, "25k" to 25000),
-                    selected = uiState.totalRequests,
-                    onSelect = onTotalRequestsChange,
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                LoadConfigRow(
-                    label = "Method",
-                    options = listOf("GET" to "GET", "POST" to "POST", "HEAD" to "HEAD"),
-                    selected = uiState.httpMethod,
-                    onSelect = onHttpMethodChange,
-                )
+
+                if (uiState.runMode == "GITHUB_ACTIONS") {
+                    OutlinedTextField(
+                        value = uiState.githubRepo,
+                        onValueChange = onGithubRepoChange,
+                        label = { Text("GitHub Repo (owner/repo)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = uiState.githubWorkflow,
+                        onValueChange = onGithubWorkflowChange,
+                        label = { Text("Workflow file") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = uiState.githubToken,
+                        onValueChange = onGithubTokenChange,
+                        label = { Text("GitHub PAT (actions:write)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                } else {
+                    LoadConfigRow(
+                        label = "Concurrency",
+                        options = listOf("10" to 10, "50" to 50, "100" to 100, "200" to 200),
+                        selected = uiState.concurrency,
+                        onSelect = onConcurrencyChange,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    LoadConfigRow(
+                        label = "Requests",
+                        options = listOf("500" to 500, "2.5k" to 2500, "10k" to 10000, "25k" to 25000),
+                        selected = uiState.totalRequests,
+                        onSelect = onTotalRequestsChange,
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    LoadConfigRow(
+                        label = "Method",
+                        options = listOf("GET" to "GET", "POST" to "POST", "HEAD" to "HEAD"),
+                        selected = uiState.httpMethod,
+                        onSelect = onHttpMethodChange,
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(18.dp))
 

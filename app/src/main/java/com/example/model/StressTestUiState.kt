@@ -57,6 +57,11 @@ data class StressTestUiState(
     val httpMethod: String = "GET",
     val customHeaders: String = "",
     val jsonBody: String = "",
+    val runMode: String = "ON_DEVICE",
+    val githubRepo: String = "Konfidense001/Loadtest",
+    val githubWorkflow: String = "stress.yml",
+    val githubToken: String = "",
+    val dispatchStatus: String? = null,
 )
 
 object ActivationStages {
